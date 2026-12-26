@@ -11,6 +11,9 @@ from contextlib import closing
 from hashlib import sha256
 from dataclasses import dataclass, InitVar, field
 from pathlib import Path
+from selenium import webdriver
+from dotenv import load_dotenv
+from os import getenv
 
 @dataclass
 class store:
@@ -96,13 +99,18 @@ class store_test(unittest.TestCase):
         self.assertDictEqual(dataB,{})
 
 
-
+@dataclass
 class dataTransform:
-    def __init__(self):
-        return None
-    def validate(self,data):
+    def validate(self,data) -> bool:
         return all(len(val) == 1 for val in data.values())
-    def joinLesser(self,parentData,childData):
+    def right_join(self,ldata,rdata,chunk_size=5) -> dict:
+        keys = list(rdata.items())
+        joinData = ldata.copy()
+        for i in range(0,len(keys), chunk_size):
+            chunk = keys[i:i + chunk_size]
+            joinData.update(chunk)
+        return joinData
+    def joinLesser(self,parentData,childData) -> dict:
         if parentData != None:
             joinData = parentData.copy()
             for data in childData:
@@ -118,8 +126,10 @@ class dataTransform:
                 if data.split('_')[0] == sub:
                     subData[data] = parentData[data]
         return subData
-    def strToSha(self,string):
+    def strToSha(self,string) -> str:
         return sha256(str(string).encode('utf-8')).hexdigest()
+    def strToByte(self,string) -> str:
+        return str(string).encode('utf-8')
 
 
 class dataTransform_test(unittest.TestCase):
@@ -163,9 +173,14 @@ class clInterface:
         msg = f'Collecting answers:  Total responses: {len(data.items())}  Validated responses:{len([i for i in data.values() if len(i) == 1])}'
         print(msg.ljust(self.cWidth),end="\r",flush=True)
     def display_bal(self,stat_list) -> None:
-        print(f"{"user":<10} {"balance":<20}")
+        headerRow= ["user","balance"]
+        print("{:<20} {:<20}".format(*headerRow))
         for line in stat_list:
-            print(f"{line["username"]:<10} {line["bal"]:<20}")
+            if line["username"] != getenv('user'):
+                lineP = [line["username"],line["bal"]]
+            else:
+                lineP = [f"**{line["username"]}**",line["bal"]]
+            print("{:<20} {:<20}".format(*lineP))
 
 def main(argv):
     if len(argv) == 1 or (argv[1] not in ['-get','-validate','-stats','-post']):
@@ -217,6 +232,48 @@ def main(argv):
                     cl.display_bal(stat_list)
                 except Exception as err:
                     print(f"WARNING: {err}")
+            case '-post':
+                try:
+                    load_dotenv()
+                    user = getenv("user")
+                    driver = webdriver.Firefox()
+                    parentData = dataStore.current
+                    goldData = dict()
+                    validated_subsets = list()
+                    current_quizes = crawler.scrapeAvailableQuizes(target)
+                    for quiz in current_quizes:
+                        subset_id = trans.strToSha(quiz.split('/')[-1])
+                        subset = trans.createSubset(parentData,subset_id)
+                        if trans.validate(subset):
+                            joinData = trans.right_join(goldData,subset)
+                            validated_subsets.append(subset_id)
+                        goldData.update(joinData)
+                    if trans.validate(goldData):
+                        validated_quizes = [i for i in current_quizes if trans.strToSha(i.split('/')[-1]) in validated_subsets]
+                        print(f'Taking {len(validated_quizes)} validated quizes of {len(current_quizes)} available...')
+                        brow.login(None,driver,user,passwd=getenv("pass"))
+                        brow.loadCookies(driver,user)
+                        for quiz in validated_quizes:
+                            try:
+                                subset_id = trans.strToSha(quiz.split('/')[-1])
+                                print(f"starting {subset_id}")
+                                subset = trans.createSubset(goldData,subset_id)
+                                brow.take_quiz(quiz,driver,2,goldData,user,subset_id)
+                                print(f"processed {subset_id}")
+                            except TimeoutError:
+                                print(f"WARNING: Already processed {subset_id}")
+                            except Exception as err:
+                                print(f"WARNING: failed to process {subset_id}")
+                        return 1
+                    else:
+                        print(f"WARNING: Could not validate data")
+                        raise KeyError
+                        
+                except Exception as err:
+                    print(f"FAILED TO POST: {err}")
+
+
+
 
             case _:
                 print('hello')
@@ -224,14 +281,19 @@ def main(argv):
 class main_test(unittest.TestCase):
     def test_main_get(self):
         argv = ['python','-get','https://www.wizard101.com/quiz/trivia/game/fun-trivia','100',"testDB_01.pkl"]
-        #resp = main(argv)
-        #assert resp == 1
+        resp = main(argv)
+        assert resp == 1
     def test_main_validate(self):
         argv = ['python','-validate','https://www.wizard101.com/quiz/trivia/game/fun-trivia','100',"testDB_01.pkl"]
-        #resp = main(argv)
-        #assert resp == 1
+        resp = main(argv)
+        assert resp == 1
     def test_main_stats(self):
         argv = ['python','-stats','https://www.wizard101.com/quiz/trivia/game/fun-trivia','100',"testDB.pkl"]
         resp = main(argv)
+        #assert resp == 1
+    def test_main_post(self):
+        argv = ['python','-post','https://www.wizard101.com/quiz/trivia/game/fun-trivia','100',"testDB_01.pkl"]
+        resp = main(argv)
+        assert resp == 1
 unittest.main()
                     

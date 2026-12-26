@@ -98,7 +98,7 @@ class browserUI:
         with open('userData.json','r',encoding='utf-8') as userFile: self.userData = json.load(userFile)
         self.delim = "Correct|Incorrect"
         self.loginTarget = "https://www.wizard101.com/quiz/trivia/game/fun-trivia"
-    def login(self, target, driver, user, detectCap=True):
+    def login(self, target, driver, user, detectCap=True,passwd=getenv('passBot')):
         driver.get(self.loginTarget)
         u_field = driver.find_element(By.ID, "loginUserName")
         p_field = driver.find_element(By.ID, "loginPassword")
@@ -107,7 +107,7 @@ class browserUI:
         except:
             l_butt  = driver.find_element(By.CLASS_NAME, "override")
         u_field.send_keys(user)
-        p_field.send_keys(self.passd)
+        p_field.send_keys(passwd)
         l_butt.click()
         if detectCap: 
             while self.captcha_detection(driver,user): sleep(1)
@@ -327,17 +327,22 @@ class browserUI:
     def get_statistics(self) -> list:
         driver = webdriver.Firefox(options=self.f_opt)
         response = list()
+        userData = [i for i in self.userData if i["username"] != getenv("user")]
+        userData.append({"username": getenv("user")})
         try:
-            for user in self.userData:
-                self.login(None, driver, user["username"],detectCap=False)
+            for user in userData:
+                if user in self.userData:
+                    self.login(None, driver, user["username"],detectCap=False,passwd=self.passd)
+                else:
+                    self.login(None,driver,user["username"],detectCap=False,passwd=getenv("pass"))
                 if self.captcha_detection(driver,user["username"],timeout=1):
                     print(f"WARNING: Failed to return statistics for user {user["username"]}. Capcha detected.")
-                    break
                 else:
                     user["bal"] = self.get_balence(driver)
                     response.append(user)
                 driver.delete_all_cookies()
                 driver.refresh()
+            
         except:
             print("WARNING: Could not retrieve statistics")
             response = []
