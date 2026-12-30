@@ -1,13 +1,8 @@
-import json
 import browserUI
 import webcrawler
-import sys
-import dotenv
 import os
-import sqlite3
 import pickle
 import unittest
-from contextlib import closing
 from hashlib import sha256
 from dataclasses import dataclass, InitVar, field
 from pathlib import Path
@@ -295,5 +290,3 @@ class main_test(unittest.TestCase):
         argv = ['python','-post','https://www.wizard101.com/quiz/trivia/game/fun-trivia','100',"testDB_01.pkl"]
         resp = main(argv)
         assert resp == 1
-unittest.main()
-                    

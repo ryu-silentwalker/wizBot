@@ -3,9 +3,7 @@ from selenium import webdriver
 from selenium.webdriver.firefox.options import Options as FirefoxOptions
 import requests
 import unittest
-from time import sleep
 from json import dump
-from io import BytesIO
 from hashlib import sha256
 
 
